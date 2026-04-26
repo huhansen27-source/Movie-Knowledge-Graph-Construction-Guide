@@ -1,0 +1,24 @@
+# IDE and local files
+.idea/
+.vscode/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+
+# Large raw IMDb datasets
+name.basics.tsv
+title.basics.tsv
+title.principals.tsv
+
+# Optional local exports / caches
+*.tmp
+*.cache

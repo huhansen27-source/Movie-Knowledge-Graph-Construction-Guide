@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎬 Movie Knowledge Graph</title>
+    <script src="https://cdn.staticfile.net/echarts/5.5.0/echarts.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+            color: #ecf0f1;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ✨ 核心动画容器 ✨ */
+        #top-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            /* 初始状态：距离顶部 30vh（屏幕高度的 30%），完美居中 */
+            margin-top: 30vh;
+            /* 丝滑的阻尼弹簧过渡动画 */
+            transition: margin-top 0.8s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+
+        /* 当执行搜索后，激活这个类，让容器滑到顶部 */
+        #top-section.active {
+            margin-top: 2vh;
+        }
+
+        h1 {
+            color: #ffffff;
+            margin-bottom: 30px;
+            text-align: center;
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+
+        .search-container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 50px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 5px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            margin-bottom: 30px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .search-container:focus-within {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 40px rgba(0, 210, 255, 0.2);
+            border: 1px solid rgba(0, 210, 255, 0.3);
+        }
+
+        input {
+            flex-grow: 1;
+            padding: 15px 25px;
+            background: transparent;
+            border: none;
+            font-size: 16px;
+            color: white;
+            outline: none;
+        }
+
+        input::placeholder { color: rgba(255, 255, 255, 0.5); }
+
+        .btn-search {
+            padding: 15px 40px;
+            background: linear-gradient(90deg, #00d2ff 0%, #3a7bd5 100%);
+            color: white;
+            border: none;
+            border-radius: 40px;
+            font-size: 16px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(58, 123, 213, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        .btn-search:hover {
+            box-shadow: 0 6px 25px rgba(58, 123, 213, 0.6);
+            transform: scale(1.02);
+        }
+
+        #errorMsg {
+            background: rgba(231, 76, 60, 0.2);
+            border: 1px solid rgba(231, 76, 60, 0.5);
+            padding: 10px 20px;
+            border-radius: 8px;
+            color: #ff6b6b;
+            display: none;
+        }
+
+        #graph-container {
+            width: 100%;
+            max-width: 1100px;
+            height: 700px;
+            background: rgba(15, 32, 39, 0.6);
+            backdrop-filter: blur(15px);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.05);
+            display: none;
+            overflow: hidden;
+            /* 给图谱也加上淡入动画 */
+            animation: fadeIn 1s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        #suggestions {
+            width: 100%; max-width: 800px; margin-bottom: 30px;
+            background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px);
+            padding: 25px; border-radius: 15px; border: 1px solid rgba(255, 255, 255, 0.1);
+            display: none;
+            animation: fadeIn 0.8s ease forwards;
+        }
+        #suggestions h3 { margin-top: 0; color: #00d2ff; font-size: 18px; font-weight: 500; }
+        .sug-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+        .btn-movie {
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s;
+            color: white;
+            backdrop-filter: blur(5px);
+        }
+        .btn-movie:hover {
+            background: rgba(0, 210, 255, 0.2);
+            color: #00d2ff;
+            border-color: #00d2ff;
+            box-shadow: 0 0 15px rgba(0, 210, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+
+<div id="top-section">
+    <h1>🎬 Cinematic Universe Explorer</h1>
+
+    <div class="search-container">
+        <input type="text" id="movieInput" placeholder="Enter a movie name (e.g., interstellar, matrix)..." autocomplete="off" onkeypress="handleKeyPress(event)">
+        <button class="btn-search" onclick="searchMovies()">Initialize</button>
+    </div>
+
+    <div id="errorMsg">⚠️ No data anomalies detected. (Movie not found in the database)</div>
+</div>
+
+<div id="suggestions">
+    <h3>🔍 Multiple matches detected. Select target sector:</h3>
+    <div class="sug-buttons" id="sugButtonsContainer"></div>
+</div>
+
+<div id="graph-container"></div>
+
+<script>
+    let myChart = null;
+
+    // ✨ 新增：图谱状态管理与数据缓存 ✨
+    let baseData = null;           // 存放当前搜索的核心电影数据
+    let personCache = {};          // 缓存池：存放已经查过的人物电影数据，避免重复请求
+    let expandedPersons = new Set(); // 记录当前有哪些人物处于“展开”状态
+
+    // ECharts 需要的渲染数据
+    let currentNodes = [];
+    let currentLinks = [];
+
+    function handleKeyPress(event) {
+        if (event.key === 'Enter') searchMovies();
+    }
+
+    async function searchMovies() {
+        const input = document.getElementById('movieInput').value.trim();
+        const topSection = document.getElementById('top-section');
+        const graphContainer = document.getElementById('graph-container');
+        const errorMsg = document.getElementById('errorMsg');
+        const suggestionsDiv = document.getElementById('suggestions');
+
+        if (!input) return;
+
+        topSection.classList.add('active');
+
+        errorMsg.style.display = 'none';
+        graphContainer.style.display = 'none';
+        suggestionsDiv.style.display = 'none';
+
+        try {
+            const response = await fetch(`http://127.0.0.1:8000/api/movie/${input}`);
+            if (response.status === 404) {
+                errorMsg.style.display = 'block';
+                return;
+            }
+
+            const responseData = await response.json();
+            const movies = responseData.data;
+
+            if (movies.length === 1) {
+                initGraph(movies[0]); // 改为调用初始化函数
+            } else {
+                showSuggestions(movies);
+            }
+        } catch (error) {
+            console.error("Request failed:", error);
+            alert("Server connection lost. Please ensure the backend is running.");
+        }
+    }
+
+    function showSuggestions(movies) {
+        const suggestionsDiv = document.getElementById('suggestions');
+        const btnContainer = document.getElementById('sugButtonsContainer');
+        btnContainer.innerHTML = '';
+
+        movies.forEach(movie => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-movie';
+            btn.innerText = `${movie.title} (${movie.year || 'Unknown'})`;
+
+            btn.onclick = () => {
+                suggestionsDiv.style.display = 'none';
+                initGraph(movie);
+            };
+            btnContainer.appendChild(btn);
+        });
+        suggestionsDiv.style.display = 'block';
+    }
+
+    // ✨ 核心逻辑 1：初始化新图谱 ✨
+    function initGraph(data) {
+        const graphContainer = document.getElementById('graph-container');
+        graphContainer.style.display = 'block';
+
+        if (!myChart) {
+            myChart = echarts.init(graphContainer, 'dark');
+
+            // 绑定点击事件 (只需要绑定一次)
+            myChart.on('click', function (params) {
+                // 如果点击的是“人物”节点（Category 1）
+                if (params.dataType === 'node' && params.data.category === 1) {
+                    togglePersonExpansion(params.data.name);
+                }
+            });
+        }
+
+        // 保存基础数据，清空之前的展开状态
+        baseData = data;
+        expandedPersons.clear();
+
+        // 构建并渲染图谱
+        buildGraphData();
+        updateECharts();
+    }
+
+    // ✨ 核心逻辑 2：动态拼装图谱数据 ✨
+    function buildGraphData() {
+        currentNodes = [];
+        currentLinks = [];
+
+        // 用于去重，防止多个人物参演同一部衍生电影时画出多个重复的星球
+        const addedNodes = new Set();
+        const addedLinks = new Set();
+
+        function addNode(node) {
+            if (!addedNodes.has(node.name)) {
+                currentNodes.push(node);
+                addedNodes.add(node.name);
+            }
+        }
+
+        function addLink(link) {
+            const linkId = link.source + '->' + link.target;
+            if (!addedLinks.has(linkId)) {
+                currentLinks.push(link);
+                addedLinks.add(linkId);
+            }
+        }
+
+        // 1. 先把中心电影画上去
+        addNode({
+            name: baseData.title,
+            value: `Year: ${baseData.year || 'Unknown'}\nGenres: ${baseData.genres || 'Unknown'}`,
+            category: 0,
+            symbolSize: 85,
+            itemStyle: { color: '#ff4757', shadowBlur: 30, shadowColor: 'rgba(255, 71, 87, 0.8)', borderColor: '#fff', borderWidth: 2 }
+        });
+
+        // 2. 把中心电影相关的演职人员画上去
+        if (baseData.cast_and_crew && baseData.cast_and_crew.length > 0) {
+            const personMap = {};
+            baseData.cast_and_crew.forEach(person => {
+                if (person.name) {
+                    if (!personMap[person.name]) personMap[person.name] = { roles: [person.role] };
+                    else personMap[person.name].roles.push(person.role);
+                }
+            });
+
+            for (const personName in personMap) {
+                const combinedRoles = personMap[personName].roles.join(', ');
+                const isExpanded = expandedPersons.has(personName); // 判断这个人目前是不是展开状态
+
+                addNode({
+                    name: personName,
+                    // 动态修改提示文字：展开时提示折叠，折叠时提示展开
+                    value: `Roles: ${combinedRoles}\n(Click to ${isExpanded ? 'collapse' : 'expand'})`,
+                    category: 1,
+                    symbolSize: 50,
+                    itemStyle: {
+                        // 展开状态的人物节点会变得更亮，暗示它是激活的
+                        color: isExpanded ? '#00d2ff' : '#1e90ff',
+                        shadowBlur: isExpanded ? 30 : 20,
+                        shadowColor: isExpanded ? 'rgba(0, 210, 255, 0.8)' : 'rgba(30, 144, 255, 0.6)'
+                    }
+                });
+
+                addLink({
+                    source: personName,
+                    target: baseData.title,
+                    label: { show: true, formatter: combinedRoles, fontSize: 11, color: 'rgba(255,255,255,0.6)' },
+                    lineStyle: { color: 'rgba(255,255,255,0.2)', curveness: 0.2, width: 1.5 }
+                });
+            }
+        }
+
+        // 3. 把所有处于“展开状态”的人物的衍生电影画上去
+        expandedPersons.forEach(personName => {
+            const extraMovies = personCache[personName];
+            if (extraMovies) {
+                extraMovies.forEach(movie => {
+                    // 添加衍生电影节点（橙色）
+                    addNode({
+                        name: movie.title,
+                        value: `Year: ${movie.year || 'Unknown'}\nGenres: ${movie.genres || 'Unknown'}`,
+                        category: 0,
+                        symbolSize: 65,
+                        itemStyle: { color: '#ffa502', shadowBlur: 20, shadowColor: 'rgba(255, 165, 2, 0.6)', borderColor: '#fff', borderWidth: 1.5 }
+                    });
+
+                    // 添加衍生电影与人物之间的虚线
+                    addLink({
+                        source: personName,
+                        target: movie.title,
+                        label: { show: true, formatter: movie.role, fontSize: 11, color: 'rgba(255,255,255,0.6)' },
+                        lineStyle: { color: 'rgba(255, 165, 2, 0.4)', curveness: 0.2, width: 1.5, type: 'dashed' }
+                    });
+                });
+            }
+        });
+    }
+
+    // ✨ 核心逻辑 3：切换展开/折叠状态 ✨
+    async function togglePersonExpansion(personName) {
+        // 情况 A：如果当前已经是展开的，就把它从展开名单里移除（折叠）
+        if (expandedPersons.has(personName)) {
+            expandedPersons.delete(personName);
+            buildGraphData(); // 重新拼装数据（这次就不会画他的衍生电影了）
+            updateECharts();  // 刷新画面
+            return;
+        }
+
+        // 情况 B：如果是折叠的，准备展开
+        myChart.showLoading({ color: '#00d2ff', maskColor: 'rgba(15, 32, 39, 0.8)' });
+
+        try {
+            // 如果缓存池里没有这个人的数据，才去请求后端
+            if (!personCache[personName]) {
+                const response = await fetch(`http://127.0.0.1:8000/api/person/${personName}`);
+                if (response.status === 404) {
+                    myChart.hideLoading();
+                    return; // 没数据就算了
+                }
+                const responseData = await response.json();
+                personCache[personName] = responseData.data; // 存入缓存池
+            }
+
+            // 将这个人加入“展开名单”
+            expandedPersons.add(personName);
+
+            // 重新拼装并刷新画面
+            buildGraphData();
+            updateECharts();
+
+        } catch (error) {
+            console.error("Expansion failed:", error);
+        }
+        myChart.hideLoading();
+    }
+
+    function updateECharts() {
+        const option = {
+            backgroundColor: 'transparent',
+            title: {
+                text: `Neural Network Topography`,
+                top: '3%',
+                left: 'center',
+                textStyle: { color: '#ffffff', fontWeight: 'normal', letterSpacing: 2 }
+            },
+            tooltip: {
+                trigger: 'item',
+                backgroundColor: 'rgba(15, 32, 39, 0.9)',
+                borderColor: 'rgba(0, 210, 255, 0.5)',
+                textStyle: { color: '#ecf0f1' },
+                formatter: params => params.dataType === 'node'
+                    ? `<strong style="color:#00d2ff">${params.data.name}</strong><br/>${params.data.value.replace(/\n/g, '<br/>')}`
+                    : `${params.data.source} ➔ ${params.data.target}`
+            },
+            legend: [{
+                data: ['Movie', 'Person'],
+                bottom: '2%',
+                textStyle: { color: '#ffffff' }
+            }],
+            series: [{
+                type: 'graph', layout: 'force',
+                nodes: currentNodes,
+                links: currentLinks,
+                categories: [{ name: 'Movie' }, { name: 'Person' }],
+                roam: true,
+                label: {
+                    show: true,
+                    position: 'right',
+                    formatter: '{b}',
+                    color: '#ecf0f1',
+                    fontSize: 12,
+                    textBorderColor: 'transparent'
+                },
+                // 稍微缩减了线条长度，让大量节点展开时看起来更紧凑有张力
+                force: { repulsion: 800, edgeLength: [100, 200], gravity: 0.1 },
+                animationDurationUpdate: 800, // 加快了更新动画的速度，让折叠展开更干脆
+                animationEasingUpdate: 'quinticInOut'
+            }]
+        };
+        myChart.hideLoading();
+        myChart.setOption(option);
+    }
+
+    window.addEventListener('resize', () => { if (myChart) myChart.resize(); });
+</script>
+</body>
+</html>
